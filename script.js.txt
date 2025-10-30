@@ -1,0 +1,183 @@
+// ملف الجافاسكربت للتحكم بالتحميل والرفع والعداد
+// ملاحظة أمنية: وضع كلمة مرور المطور في كود الواجهة الأمامية غير آمن — إن أمكن، انقل المصادقة والرفع للسيرفر.
+
+let downloadCount = Number(localStorage.getItem('downloadCount')) || 0;
+
+// مؤشرات الإعداد الافتراضية
+const GITHUB_OWNER = '30Bitt';
+const GITHUB_REPO = 'arabic-text-converter';
+const ASSET_NAME = 'ArabicTextConverter.exe';
+
+// إذا أردت تجاوز بحث الإصدار الأخير، ضع رابط التحميل المباشر هنا:
+// const MANUAL_DOWNLOAD_URL = 'https://example.com/path/ArabicTextConverter.exe';
+const MANUAL_DOWNLOAD_URL = ''; // اترك فارغاً إذا تريد استخدام Releases
+
+// كلمة مرور المطور (مؤقتة، يمكن تغييرها أو إزالتها لاحقاً)
+const DEVELOPER_PASSWORD = "mohammed100M";
+
+document.addEventListener('DOMContentLoaded', () => {
+    // عناصر الصفحة
+    const downloadBtn = document.getElementById('downloadBtn');
+    const downloadCountEl = document.getElementById('downloadCount');
+    const openUploadBtn = document.getElementById('openUploadBtn');
+
+    const uploadModal = document.getElementById('uploadModal');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const loginBtn = document.getElementById('loginBtn');
+    const passwordInput = document.getElementById('password');
+    const loginError = document.getElementById('loginError');
+
+    const loginSection = document.getElementById('loginSection');
+    const uploadSection = document.getElementById('uploadSection');
+    const fileInput = document.getElementById('fileInput');
+    const uploadConfirmBtn = document.getElementById('uploadConfirmBtn');
+    const uploadCancelBtn = document.getElementById('uploadCancelBtn');
+    const uploadStatus = document.getElementById('uploadStatus');
+
+    let resolvedDownloadUrl = '';
+
+    function updateDownloadCount() {
+        downloadCountEl.textContent = downloadCount;
+    }
+
+    // حاول جلب رابط التحميل من Releases (latest) إذا لم يوجد رابط يدوي
+    async function resolveDownloadUrl() {
+        if (MANUAL_DOWNLOAD_URL && MANUAL_DOWNLOAD_URL.trim() !== '') {
+            resolvedDownloadUrl = MANUAL_DOWNLOAD_URL;
+            return resolvedDownloadUrl;
+        }
+
+        try {
+            const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+            const res = await fetch(apiUrl, { cache: 'no-cache' });
+            if (!res.ok) throw new Error('لم يتم العثور على إصدارات أو حدث خطأ عند الوصول إلى GitHub API');
+            const release = await res.json();
+            if (release && Array.isArray(release.assets)) {
+                const asset = release.assets.find(a => a.name === ASSET_NAME) || release.assets[0];
+                if (asset && asset.browser_download_url) {
+                    resolvedDownloadUrl = asset.browser_download_url;
+                    return resolvedDownloadUrl;
+                }
+            }
+            throw new Error('لم يتم العثور على ملف EXE في الإصدار الأخير');
+        } catch (err) {
+            console.warn('resolveDownloadUrl error:', err);
+            resolvedDownloadUrl = '';
+            return '';
+        }
+    }
+
+    // تحميل الملف باستخدام رابط التحميل المحسوب
+    async function downloadFile() {
+        if (!resolvedDownloadUrl) {
+            await resolveDownloadUrl();
+        }
+        if (!resolvedDownloadUrl) {
+            alert('لم يتم العثور على رابط التحميل التلقائي. الرجاء تحديث script.js مع رابط التحميل أو التأكد من وجود Release مع الملف.');
+            return;
+        }
+
+        // إنشاء رابط تحميل
+        const link = document.createElement('a');
+        link.href = resolvedDownloadUrl;
+        link.download = ASSET_NAME;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        // زيادة العداد وتخزينه
+        downloadCount++;
+        localStorage.setItem('downloadCount', String(downloadCount));
+        updateDownloadCount();
+
+        // إرسال إحصاء إلى السيرفر (اختياري)
+        sendDownloadData();
+    }
+
+    // إرسال بيانات التحميل للسيرفر (placeholder)
+    function sendDownloadData() {
+        // مثال: إرسال العداد إلى API إذا كان لديك نقطة نهاية
+        /*
+        fetch('/api/download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timestamp: new Date().toISOString(), count: downloadCount })
+        });
+        */
+    }
+
+    // فتح نافذة الرفع
+    function showUploadModal() {
+        uploadModal.style.display = 'block';
+        uploadModal.setAttribute('aria-hidden', 'false');
+        resetUploadModal();
+    }
+
+    // إغلاق نافذة الرفع
+    function closeUploadModal() {
+        uploadModal.style.display = 'none';
+        uploadModal.setAttribute('aria-hidden', 'true');
+        resetUploadModal();
+    }
+
+    function resetUploadModal() {
+        loginSection.style.display = 'block';
+        uploadSection.style.display = 'none';
+        passwordInput.value = '';
+        fileInput.value = '';
+        loginError.textContent = '';
+        uploadStatus.textContent = '';
+        uploadStatus.className = 'upload-status';
+    }
+
+    function checkPassword() {
+        const password = passwordInput.value || '';
+        if (password === DEVELOPER_PASSWORD) {
+            loginSection.style.display = 'none';
+            uploadSection.style.display = 'block';
+            loginError.textContent = '';
+        } else {
+            loginError.textContent = 'كلمة المرور غير صحيحة';
+        }
+    }
+
+    function uploadFile() {
+        if (!fileInput.files || fileInput.files.length === 0) {
+            uploadStatus.textContent = 'يرجى اختيار ملف للرفع';
+            uploadStatus.className = 'upload-status error';
+            return;
+        }
+
+        const file = fileInput.files[0];
+        const fileName = file.name;
+
+        // محاكاة الرفع - فعلياً يجب رفع الملف إلى GitHub Release عبر API أو استخدام سيرفر وسيط
+        uploadStatus.textContent = `جاري رفع الملف: ${fileName}...`;
+        uploadStatus.className = 'upload-status';
+
+        setTimeout(() => {
+            uploadStatus.textContent = `تم رفع الملف ${fileName} محلياً (محاكاة). لإنشاء Release فعلي، استخدم GitHub Releases.`;
+            uploadStatus.className = 'upload-status success';
+            setTimeout(() => { closeUploadModal(); }, 1400);
+        }, 1200);
+    }
+
+    // أحداث
+    downloadBtn.addEventListener('click', downloadFile);
+    openUploadBtn.addEventListener('click', showUploadModal);
+    closeModalBtn.addEventListener('click', closeUploadModal);
+
+    loginBtn.addEventListener('click', checkPassword);
+    passwordInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') checkPassword(); });
+
+    uploadConfirmBtn.addEventListener('click', uploadFile);
+    uploadCancelBtn.addEventListener('click', closeUploadModal);
+
+    window.addEventListener('click', (event) => { if (event.target === uploadModal) closeUploadModal(); });
+
+    // تهيئة العداد
+    updateDownloadCount();
+
+    // محاولة حل رابط التحميل بشكل مبكر (تسريع استجابة زر التحميل)
+    resolveDownloadUrl().catch(()=>{});
+});
